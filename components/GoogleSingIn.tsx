@@ -84,7 +84,6 @@ export default function GoogleSignIn() {
     </ThemedView>
   );
 }
-
 const styles = StyleSheet.create({
   container: {
     // flex: 1,

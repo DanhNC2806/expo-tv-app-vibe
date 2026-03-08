@@ -221,7 +221,6 @@ export default function SignUpScreen() {
     </SafeAreaView>
   );
 }
-
 /* ================= STYLES ================= */
 
 const styles = StyleSheet.create({

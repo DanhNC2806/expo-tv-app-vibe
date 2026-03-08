@@ -1,98 +1,255 @@
-import { Image } from 'expo-image';
-import { Platform, StyleSheet } from 'react-native';
+import { TVCard } from "@/components/TVCard";
+import {
+  fetchDiscoverTV,
+  fetchTVGenres,
+  type TMDBGenre,
+  type TMDBTVShow,
+} from "@/lib/tmdb";
+import { Ionicons } from "@expo/vector-icons";
+import { useRouter } from "expo-router";
+import React, { useCallback, useEffect, useState } from "react";
+import {
+  ActivityIndicator,
+  FlatList,
+  RefreshControl,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 
-import { HelloWave } from '@/components/hello-wave';
-import ParallaxScrollView from '@/components/parallax-scroll-view';
-import { ThemedText } from '@/components/themed-text';
-import { ThemedView } from '@/components/themed-view';
-import { Link } from 'expo-router';
+export default function TVHomeScreen() {
+  const [shows, setShows] = useState<TMDBTVShow[]>([]);
+  const [genres, setGenres] = useState<TMDBGenre[]>([]);
+  const [selectedGenreId, setSelectedGenreId] = useState<number | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const router = useRouter();
 
-export default function HomeScreen() {
+  const loadGenres = useCallback(async () => {
+    try {
+      const data = await fetchTVGenres();
+      setGenres(data.genres);
+    } catch (e) {
+      console.error("Failed to load genres:", e);
+    }
+  }, []);
+
+  const loadShows = useCallback(async () => {
+    try {
+      setError(null);
+      setLoading(true);
+      const data = await fetchDiscoverTV({
+        page: 1,
+        with_genres: selectedGenreId ? String(selectedGenreId) : undefined,
+      });
+      setShows(data.results);
+    } catch (e) {
+      const message =
+        e instanceof Error ? e.message : "Failed to load TV shows";
+      setError(message);
+      setShows([]);
+    } finally {
+      setLoading(false);
+    }
+  }, [selectedGenreId]);
+
+  useEffect(() => {
+    loadGenres();
+  }, [loadGenres]);
+
+  useEffect(() => {
+    loadShows();
+  }, [loadShows]);
+
+  const onRefresh = async () => {
+    setRefreshing(true);
+    await loadShows();
+    setRefreshing(false);
+  };
+
   return (
-    <ParallaxScrollView
-      headerBackgroundColor={{ light: '#A1CEDC', dark: '#1D3D47' }}
-      headerImage={
-        <Image
-          source={require('@/assets/images/partial-react-logo.png')}
-          style={styles.reactLogo}
-        />
-      }>
-      <ThemedView style={styles.titleContainer}>
-        <ThemedText type="title">Welcome!</ThemedText>
-        <HelloWave />
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 1: Try it</ThemedText>
-        <ThemedText>
-          Edit <ThemedText type="defaultSemiBold">app/(tabs)/index.tsx</ThemedText> to see changes.
-          Press{' '}
-          <ThemedText type="defaultSemiBold">
-            {Platform.select({
-              ios: 'cmd + d',
-              android: 'cmd + m',
-              web: 'F12',
-            })}
-          </ThemedText>{' '}
-          to open developer tools.
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <Link href="/modal">
-          <Link.Trigger>
-            <ThemedText type="subtitle">Step 2: Explore</ThemedText>
-          </Link.Trigger>
-          <Link.Preview />
-          <Link.Menu>
-            <Link.MenuAction title="Action" icon="cube" onPress={() => alert('Action pressed')} />
-            <Link.MenuAction
-              title="Share"
-              icon="square.and.arrow.up"
-              onPress={() => alert('Share pressed')}
-            />
-            <Link.Menu title="More" icon="ellipsis">
-              <Link.MenuAction
-                title="Delete"
-                icon="trash"
-                destructive
-                onPress={() => alert('Delete pressed')}
-              />
-            </Link.Menu>
-          </Link.Menu>
-        </Link>
+    <SafeAreaView style={styles.screen}>
+      <View style={styles.header}>
+        <View style={styles.headerRow}>
+          <View style={styles.headerTitleRow}>
+            <Ionicons name="tv-outline" size={26} color="#0a7ea4" />
+            <Text style={styles.headerTitle}>TV Shows</Text>
+          </View>
+          <TouchableOpacity
+            onPress={() => router.push("/search")}
+            style={styles.searchButton}
+          >
+            <Ionicons name="search" size={20} color="#374151" />
+            <Text style={styles.searchButtonText}>Search</Text>
+          </TouchableOpacity>
+        </View>
+        <Text style={styles.headerSubtitle}>Discover shows from TMDB</Text>
+      </View>
 
-        <ThemedText>
-          {`Tap the Explore tab to learn more about what's included in this starter app.`}
-        </ThemedText>
-      </ThemedView>
-      <ThemedView style={styles.stepContainer}>
-        <ThemedText type="subtitle">Step 3: Get a fresh start</ThemedText>
-        <ThemedText>
-          {`When you're ready, run `}
-          <ThemedText type="defaultSemiBold">npm run reset-project</ThemedText> to get a fresh{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> directory. This will move the current{' '}
-          <ThemedText type="defaultSemiBold">app</ThemedText> to{' '}
-          <ThemedText type="defaultSemiBold">app-example</ThemedText>.
-        </ThemedText>
-      </ThemedView>
-    </ParallaxScrollView>
+      {genres.length > 0 && (
+        <View style={styles.genreSection}>
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.genreScroll}
+          >
+            <TouchableOpacity
+              onPress={() => setSelectedGenreId(null)}
+              style={[
+                styles.genreChip,
+                selectedGenreId === null
+                  ? styles.genreChipActive
+                  : styles.genreChipInactive,
+              ]}
+            >
+              <Text
+                style={[
+                  styles.genreChipText,
+                  selectedGenreId === null
+                    ? styles.genreChipTextActive
+                    : styles.genreChipTextInactive,
+                ]}
+              >
+                All
+              </Text>
+            </TouchableOpacity>
+            {genres.map((g) => {
+              const active = selectedGenreId === g.id;
+              return (
+                <TouchableOpacity
+                  key={g.id}
+                  onPress={() => setSelectedGenreId(g.id)}
+                  style={[
+                    styles.genreChip,
+                    active ? styles.genreChipActive : styles.genreChipInactive,
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.genreChipText,
+                      active
+                        ? styles.genreChipTextActive
+                        : styles.genreChipTextInactive,
+                    ]}
+                  >
+                    {g.name}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+
+      {loading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#0a7ea4" />
+          <Text style={styles.loadingText}>Loading TV shows...</Text>
+        </View>
+      ) : (
+        <FlatList
+          data={shows}
+          keyExtractor={(item) => String(item.id)}
+          refreshControl={
+            <RefreshControl
+              refreshing={refreshing}
+              onRefresh={onRefresh}
+              colors={["#0a7ea4"]}
+              tintColor="#0a7ea4"
+            />
+          }
+          contentContainerStyle={styles.listContent}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <Ionicons name="tv-outline" size={56} color="#9CA3AF" />
+              <Text style={styles.emptyText}>
+                {error ?? "No TV shows found"}
+              </Text>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <TVCard
+              item={item}
+              onPress={() =>
+                router.push({
+                  pathname: "/tv-detail",
+                  params: { id: String(item.id) },
+                })
+              }
+            />
+          )}
+        />
+      )}
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
-  titleContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+  screen: { flex: 1, backgroundColor: "#F9FAFB" },
+  header: {
+    paddingHorizontal: 16,
+    paddingVertical: 16,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
   },
-  stepContainer: {
-    gap: 8,
+  headerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     marginBottom: 8,
   },
-  reactLogo: {
-    height: 178,
-    width: 290,
-    bottom: 0,
-    left: 0,
-    position: 'absolute',
+  headerTitleRow: { flexDirection: "row", alignItems: "center" },
+  headerTitle: {
+    fontSize: 20,
+    fontWeight: "700",
+    color: "#111827",
+    marginLeft: 8,
   },
+  searchButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#F3F4F6",
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+  },
+  searchButtonText: { color: "#374151", fontWeight: "500", marginLeft: 8 },
+  headerSubtitle: { color: "#4B5563", fontSize: 14 },
+  genreSection: {
+    paddingVertical: 8,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#F3F4F6",
+  },
+  genreScroll: { paddingHorizontal: 16 },
+  genreChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    marginRight: 8,
+    borderRadius: 9999,
+  },
+  genreChipActive: { backgroundColor: "#0a7ea4" },
+  genreChipInactive: { backgroundColor: "#F3F4F6" },
+  genreChipText: { fontSize: 14, fontWeight: "500" },
+  genreChipTextActive: { color: "#fff" },
+  genreChipTextInactive: { color: "#374151" },
+  loadingContainer: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 80,
+  },
+  loadingText: { color: "#6B7280", marginTop: 12 },
+  listContent: { padding: 16, paddingBottom: 32 },
+  emptyContainer: {
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 64,
+  },
+  emptyText: { color: "#4B5563", marginTop: 12, textAlign: "center" },
 });
